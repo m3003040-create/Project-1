@@ -1,0 +1,147 @@
+ ```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEON DRIFT: Cyberpunk Racer</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; overflow: hidden; }
+        body { background: #050510; font-family: 'Courier New', monospace; }
+        #gameCanvas { display: block; width: 100vw; height: 100vh; }
+        #ui { position: absolute; top: 20px; left: 20px; color: #0ff; text-shadow: 0 0 10px #0ff; font-size: 24px; z-index: 10; }
+        #startScreen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 20; }
+        h1 { color: #f0f; font-size: 72px; text-shadow: 0 0 30px #f0f; margin-bottom: 30px; animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+        button { padding: 20px 60px; font-size: 28px; background: transparent; border: 3px solid #0ff; color: #0ff; cursor: pointer; text-transform: uppercase; letter-spacing: 4px; transition: all 0.3s; box-shadow: 0 0 20px rgba(0,255,255,0.3); }
+        button:hover { background: #0ff; color: #000; box-shadow: 0 0 40px #0ff; }
+        #score { position: absolute; top: 20px; right: 20px; color: #f0f; font-size: 32px; text-shadow: 0 0 15px #f0f; }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    <div id="ui">SPEED: <span id="speed">0</span> KM/H</div>
+    <div id="score">SCORE: <span id="scoreVal">0</span></div>
+    <div id="startScreen">
+        <h1>NEON DRIFT</h1>
+        <button onclick="startGame()">INITIATE</button>
+    </div>
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        let gameRunning = false;
+        let speed = 0;
+        let score = 0;
+        let roadOffset = 0;
+        const player = { x: canvas.width/2, y: canvas.height-150, width: 50, height: 80, color: '#0ff' };
+        const obstacles = [];
+        const particles = [];
+        const keys = {};
+        window.addEventListener('keydown', e => keys[e.key] = true);
+        window.addEventListener('keyup', e => keys[e.key] = false);
+        function startGame() {
+            document.getElementById('startScreen').style.display = 'none';
+            gameRunning = true;
+            speed = 200;
+            gameLoop();
+        }
+        function drawGrid() {
+            ctx.strokeStyle = 'rgba(255, 0, 255, 0.3)';
+            ctx.lineWidth = 2;
+            roadOffset = (roadOffset + speed * 0.05) % 100;
+            for(let i = -100; i < canvas.height + 100; i += 100) {
+                ctx.beginPath();
+                ctx.moveTo(0, i + roadOffset);
+                ctx.lineTo(canvas.width, i + roadOffset);
+                ctx.stroke();
+            }
+            for(let i = 0; i < canvas.width; i += 100) {
+                ctx.beginPath();
+                ctx.moveTo(i, 0);
+                ctx.lineTo(i, canvas.height);
+                ctx.stroke();
+            }
+        }
+        function drawPlayer() {
+            ctx.shadowBlur = 30;
+            ctx.shadowColor = player.color;
+            ctx.fillStyle = player.color;
+            ctx.fillRect(player.x - player.width/2, player.y, player.width, player.height);
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(player.x - 15, player.y + 10, 10, 20);
+            ctx.fillRect(player.x + 5, player.y + 10, 10, 20);
+            ctx.shadowBlur = 0;
+            if(keys['ArrowLeft'] && player.x > 50) player.x -= 8;
+            if(keys['ArrowRight'] && player.x < canvas.width - 50) player.x += 8;
+        }
+        function spawnObstacle() {
+            if(Math.random() < 0.02) {
+                obstacles.push({ x: Math.random() * (canvas.width - 100) + 50, y: -100, width: 60, height: 60, speed: speed * 0.8 });
+            }
+        }
+        function drawObstacles() {
+            ctx.fillStyle = '#f0f';
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = '#f0f';
+            for(let i = obstacles.length - 1; i >= 0; i--) {
+                let obs = obstacles[i];
+                obs.y += obs.speed * 0.05;
+                ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+                if(obs.y > canvas.height) {
+                    obstacles.splice(i, 1);
+                    score += 100;
+                    document.getElementById('scoreVal').textContent = score;
+                }
+                if(Math.abs(player.x - obs.x) < 50 && Math.abs(player.y - obs.y) < 80) {
+                    gameOver();
+                }
+            }
+            ctx.shadowBlur = 0;
+        }
+        function createParticles() {
+            for(let i = 0; i < 3; i++) {
+                particles.push({ x: player.x + (Math.random() - 0.5) * 40, y: player.y + player.height, vx: (Math.random() - 0.5) * 4, vy: Math.random() * 5 + 2, life: 1, color: Math.random() > 0.5 ? '#0ff' : '#f0f' });
+            }
+        }
+        function drawParticles() {
+            for(let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 4, 4);
+                if(p.life <= 0) particles.splice(i, 1);
+            }
+            ctx.globalAlpha = 1;
+        }
+        function gameOver() {
+            gameRunning = false;
+            document.getElementById('startScreen').style.display = 'flex';
+            document.querySelector('h1').textContent = 'GAME OVER';
+            document.querySelector('button').textContent = 'RETRY';
+            obstacles.length = 0;
+            score = 0;
+            speed = 0;
+        }
+        function gameLoop() {
+            if(!gameRunning) return;
+            ctx.fillStyle = 'rgba(5, 5, 16, 0.3)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            drawGrid();
+            spawnObstacle();
+            drawObstacles();
+            drawPlayer();
+            createParticles();
+            drawParticles();
+            speed = Math.min(speed + 0.5, 800);
+            document.getElementById('speed').textContent = Math.floor(speed);
+            requestAnimationFrame(gameLoop);
+        }
+    </script>
+</body>
+</html>
+```
